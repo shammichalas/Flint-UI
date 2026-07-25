@@ -15,7 +15,7 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "Thought Compression Engine",
+  title: "Flint",
   description: "A Cognitive Operating System that transforms raw PDFs, research papers, and documents into deep, structured understanding.",
   keywords: ["AI", "Cognitive OS", "Thought Compression", "Knowledge Graph", "Neural Canvas", "Spaced Repetition"],
 };

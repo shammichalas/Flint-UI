@@ -203,7 +203,7 @@ export default function Home() {
           </h1>
 
           <p className="text-slate-600 text-lg max-w-xl leading-relaxed">
-            The Thought Compression Engine converts raw document texts and PDFs into structured conceptual networks, semantic search indices, and connected visual knowledge graphs.
+            Flint converts raw document texts and PDFs into structured conceptual networks, semantic search indices, and connected visual knowledge graphs.
           </p>
 
           <div className="grid grid-cols-3 gap-4 max-w-md pt-4">
