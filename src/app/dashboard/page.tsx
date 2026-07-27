@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { auth, signOut } from "@/lib/firebase";
 import { 
   LogOut, RefreshCw, FileText, Brain, Trash2, 
   BookOpen, ChevronRight, CheckSquare, ListTodo, AlertCircle,
@@ -691,7 +692,12 @@ export default function Dashboard() {
     return () => clearInterval(interval);
   }, [documents]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+    } catch (err) {
+      console.error("Error signing out from Firebase:", err);
+    }
     localStorage.removeItem("token");
     router.push("/");
   };

@@ -3,6 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Brain, Cpu, Database, Eye, EyeOff, Key, Mail, Sparkles, User as UserIcon } from "lucide-react";
+import { 
+  auth, 
+  signInWithEmailAndPassword, 
+  createUserWithEmailAndPassword, 
+  updateProfile,
+  signInWithPopup,
+  googleProvider 
+} from "@/lib/firebase";
+
 
 export default function Home() {
   const router = useRouter();
@@ -146,37 +155,96 @@ export default function Home() {
     setLoading(true);
     setError(null);
 
-    const endpoint = isLogin ? "/api/auth/login" : "/api/auth/register";
-    const payload = isLogin 
-      ? { email, password } 
-      : { email, password, full_name: fullName };
+    const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
-      const res = await fetch(`${apiBaseUrl}${endpoint}`, {
+      let userCredential;
+      if (isLogin) {
+        // Sign in using Firebase
+        userCredential = await signInWithEmailAndPassword(auth, email, password);
+      } else {
+        // Sign up using Firebase
+        userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        // Set user profile display name if user was created successfully
+        if (userCredential.user) {
+          await updateProfile(userCredential.user, { displayName: fullName });
+        }
+      }
+
+      const user = userCredential.user;
+      const idToken = await user.getIdToken();
+
+      // Exchange Firebase ID Token for Backend Session Access Token
+      const res = await fetch(`${apiBaseUrl}/api/auth/firebase`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ 
+          id_token: idToken,
+          full_name: isLogin ? undefined : fullName
+        }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || "Authentication request failed");
+        throw new Error(data.detail || "Authentication mapping failed");
       }
 
-      if (isLogin) {
-        localStorage.setItem("token", data.access_token);
-        router.push("/dashboard");
-      } else {
-        setIsLogin(true);
-        setError("Account created! Please log in.");
-      }
+      localStorage.setItem("token", data.access_token);
+      router.push("/dashboard");
     } catch (err: any) {
-      setError(err.message || "Something went wrong. Is backend running?");
+      // Friendly messages for Firebase errors
+      let friendlyMessage = err.message || "Something went wrong.";
+      if (err.code === "auth/user-not-found" || err.code === "auth/wrong-password" || err.code === "auth/invalid-credential") {
+        friendlyMessage = "Incorrect email or password.";
+      } else if (err.code === "auth/email-already-in-use") {
+        friendlyMessage = "An account with this email address already exists.";
+      } else if (err.code === "auth/weak-password") {
+        friendlyMessage = "Password should be at least 6 characters.";
+      } else if (err.code === "auth/invalid-email") {
+        friendlyMessage = "Please enter a valid email address.";
+      }
+      setError(friendlyMessage);
     } finally {
       setLoading(false);
     }
   };
+
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const user = result.user;
+      const idToken = await user.getIdToken();
+
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+      const res = await fetch(`${apiBaseUrl}/api/auth/firebase`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          id_token: idToken,
+          full_name: user.displayName 
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Google authentication mapping failed");
+      }
+
+      localStorage.setItem("token", data.access_token);
+      router.push("/dashboard");
+    } catch (err: any) {
+      let friendlyMessage = err.message || "Failed to sign in with Google.";
+      if (err.code === "auth/popup-closed-by-user") {
+        friendlyMessage = "Google login popup closed before completion.";
+      }
+      setError(friendlyMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
 
   return (
     <div className="relative min-h-screen flex items-center justify-center overflow-hidden px-4 py-8">
@@ -341,6 +409,44 @@ export default function Home() {
                 ) : (
                   "Create AI Account"
                 )}
+              </button>
+
+              {/* Divider */}
+              <div className="relative my-4">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-slate-200/50"></div>
+                </div>
+                <div className="relative flex justify-center text-[10px] uppercase font-bold">
+                  <span className="bg-[#fcfdff]/90 px-3 text-slate-400">Or continue with</span>
+                </div>
+              </div>
+
+              {/* Google Sign-in Button */}
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-slate-200/80 bg-white/50 text-slate-700 hover:bg-slate-50 transition-all font-bold text-xs cursor-pointer shadow-[0_2px_8px_rgba(0,0,0,0.02)]"
+              >
+                <svg className="w-4.5 h-4.5" viewBox="0 0 24 24">
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.04c1.66 0 3.2.57 4.38 1.69l3.27-3.27C17.67 1.49 14.98 1 12 1 7.35 1 3.37 3.67 1.39 7.56l3.85 2.99C6.18 7.37 8.87 5.04 12 5.04z"
+                  />
+                  <path
+                    fill="#4285F4"
+                    d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.29 1.48-1.14 2.73-2.4 3.58l3.73 2.89c2.18-2.01 3.7-4.99 3.7-8.62z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.24 14.81c-.24-.72-.38-1.5-.38-2.31s.14-1.59.38-2.31L1.39 7.2C.5 8.98 0 10.99 0 13s.5 4.02 1.39 5.8l3.85-2.99z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c3.24 0 5.97-1.07 7.96-2.91l-3.73-2.89c-1.03.69-2.36 1.1-4.23 1.1-3.13 0-5.82-2.33-6.76-5.51L1.39 15.8C3.37 19.69 7.35 23 12 23z"
+                  />
+                </svg>
+                Sign in with Google
               </button>
             </form>
           </div>
