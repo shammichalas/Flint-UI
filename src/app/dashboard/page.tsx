@@ -56,7 +56,14 @@ export default function Dashboard() {
   const [refreshing, setRefreshing] = useState(false);
 
   // Tab & search/graph states
-  const [activeTab, setActiveTab] = useState<"dashboard" | "summaries" | "search" | "graph" | "models" | "memory" | "simulation" | "intelligence">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "summaries" | "search" | "graph" | "models" | "memory" | "simulation" | "intelligence" | "integrations">("dashboard");
+
+  // Personal Access Token (PAT) Integration States
+  const [pats, setPats] = useState<any[]>([]);
+  const [patsLoading, setPatsLoading] = useState(false);
+  const [newPatName, setNewPatName] = useState("");
+  const [generatedPat, setGeneratedPat] = useState<string | null>(null);
+  const [generatingPat, setGeneratingPat] = useState(false);
 
   // Summary Editor & Autocomplete States
   const [editedText, setEditedText] = useState("");
@@ -606,6 +613,78 @@ export default function Dashboard() {
     }
   }, [activeTab]);
 
+  const fetchPats = async () => {
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    setPatsLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/api/auth/pat`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (!res.ok) throw new Error("Failed to load personal access tokens");
+      const data = await res.json();
+      setPats(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setPatsLoading(false);
+    }
+  };
+
+  const handleCreatePat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPatName.trim()) return;
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    setGeneratingPat(true);
+    setGeneratedPat(null);
+    try {
+      const res = await fetch(`${API_URL}/api/auth/pat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ name: newPatName }),
+      });
+      if (!res.ok) throw new Error("Failed to generate token");
+      const data = await res.json();
+      setGeneratedPat(data.token);
+      setNewPatName("");
+      fetchPats();
+    } catch (err: any) {
+      alert(err.message || "Error generating Personal Access Token.");
+    } finally {
+      setGeneratingPat(false);
+    }
+  };
+
+  const handleRevokePat = async (patId: string) => {
+    if (!confirm("Are you sure you want to permanently revoke this token? Claude or external apps using it will lose access immediately.")) return;
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_URL}/api/auth/pat/${patId}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (!res.ok) throw new Error("Failed to revoke token");
+      fetchPats();
+    } catch (err: any) {
+      alert(err.message || "Error revoking token.");
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "integrations") {
+      fetchPats();
+    }
+  }, [activeTab]);
+
   // Authenticate and load profile
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -790,6 +869,7 @@ export default function Dashboard() {
     { id: "graph", label: "Concept Map", icon: GitBranch }, // Concept network
     { id: "models", label: "Frameworks", icon: Compass }, // Mental models
     { id: "memory", label: "Recall", icon: Award }, // Flashcards
+    { id: "integrations", label: "Integrations", icon: Zap },
   ];
 
   return (
@@ -859,6 +939,7 @@ export default function Dashboard() {
             {activeTab === "graph" && "Concept Mapper"}
             {activeTab === "models" && "Framework Architect"}
             {activeTab === "memory" && "Active Recall Studio"}
+            {activeTab === "integrations" && "Claude & API Integrations"}
           </h1>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse"></span>
@@ -1396,6 +1477,151 @@ export default function Dashboard() {
                 </div>
               )}
 
+              {activeTab === "integrations" && (
+                <div className="space-y-6 text-left">
+                  {/* MCP Connection Settings */}
+                  <div className="glass-panel p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl">
+                    <h3 className="text-sm font-bold text-slate-800 mb-1.5">Claude Connector Setup</h3>
+                    <p className="text-xs text-slate-500 mb-4 font-medium leading-relaxed">
+                      Expose your Flint workspace as a Model Context Protocol (MCP) data source. Point your Claude desktop client to the URL below to enable integration.
+                    </p>
+                    
+                    <div className="space-y-4">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block pl-1">Connector Endpoint URL</label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            readOnly
+                            value={`${API_URL}/api/mcp`}
+                            className="flex-1 bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-4 text-xs font-mono font-bold text-slate-700 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(`${API_URL}/api/mcp`);
+                              alert("Connector URL copied to clipboard!");
+                            }}
+                            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs cursor-pointer shadow-sm shrink-0"
+                          >
+                            Copy URL
+                          </button>
+                        </div>
+                      </div>
+                      
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-2">
+                        <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest block">Connection Guide</span>
+                        <ol className="list-decimal pl-4 text-xs text-slate-605 font-medium space-y-1 leading-relaxed">
+                          <li>Copy the Connector Endpoint URL above.</li>
+                          <li>Open Claude Desktop {"->"} Settings {"->"} Connectors.</li>
+                          <li>Add a Custom Connector, paste the URL, and select Bearer Token auth.</li>
+                          <li>Generate a Personal Access Token below and paste it as the token value!</li>
+                        </ol>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Token Management Panel */}
+                  <div className="glass-panel p-6 bg-white border border-slate-200/80 shadow-sm rounded-2xl space-y-5">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-800 mb-1">Personal Access Tokens</h3>
+                      <p className="text-xs text-slate-500 font-medium">Generate secure API keys to authorize your Claude connection. Revoke keys at any time to block access.</p>
+                    </div>
+
+                    {/* Generate Key Form */}
+                    <form onSubmit={handleCreatePat} className="flex gap-3 items-end">
+                      <div className="flex-1 space-y-1.5 text-left">
+                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block pl-1">Token Name</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Claude Desktop"
+                          value={newPatName}
+                          onChange={(e) => setNewPatName(e.target.value)}
+                          className="w-full bg-white border border-slate-200/80 rounded-xl py-2.5 px-4 text-xs font-semibold focus:outline-none focus:border-[#10b981] transition-all"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={generatingPat || !newPatName.trim()}
+                        className="py-2.5 px-6 rounded-xl bg-[#10b981] hover:bg-[#059669] text-white font-bold text-xs uppercase tracking-wider cursor-pointer disabled:opacity-50 shadow-md shadow-emerald-500/10 shrink-0 h-[38px]"
+                      >
+                        {generatingPat ? "Generating..." : "Generate Token"}
+                      </button>
+                    </form>
+
+                    {/* Prominent Generated Token Display */}
+                    {generatedPat && (
+                      <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 space-y-3">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] text-amber-700 font-bold uppercase tracking-widest">New Secret Token Generated</span>
+                          <span className="text-[9px] font-bold text-amber-550 uppercase">Save now - shown only once</span>
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            readOnly
+                            value={generatedPat}
+                            className="flex-1 bg-white border border-amber-200 rounded-xl py-2 px-3 text-xs font-mono font-bold text-amber-750 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(generatedPat);
+                              alert("Personal Access Token copied to clipboard!");
+                            }}
+                            className="px-3 py-2 rounded-xl border border-amber-300 bg-white hover:bg-amber-50 text-amber-700 transition-all font-bold text-xs cursor-pointer shadow-sm"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Stored Keys Table */}
+                    <div className="pt-2">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block pl-1 mb-2">Active Tokens</span>
+                      {patsLoading ? (
+                        <div className="text-center py-6 text-slate-400 text-xs italic font-medium">Loading active tokens...</div>
+                      ) : pats.length === 0 ? (
+                        <div className="text-center py-6 border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs italic font-medium bg-slate-50/50">
+                          No active tokens. Generate a token above to get started.
+                        </div>
+                      ) : (
+                        <div className="border border-slate-100 rounded-xl overflow-hidden shadow-sm">
+                          <table className="w-full text-xs font-semibold text-slate-700 text-left border-collapse">
+                            <thead>
+                              <tr className="bg-slate-50 border-b border-slate-150">
+                                <th className="p-3 font-bold text-slate-500 uppercase text-[10px]">Name</th>
+                                <th className="p-3 font-bold text-slate-500 uppercase text-[10px]">Created</th>
+                                <th className="p-3 font-bold text-slate-500 uppercase text-[10px] text-right">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {pats.map((pat) => (
+                                <tr key={pat.id} className="border-b border-slate-100 hover:bg-slate-50">
+                                  <td className="p-3 font-bold text-slate-800">{pat.name}</td>
+                                  <td className="p-3 text-slate-400 font-mono text-[10px]">{new Date(pat.created_at).toLocaleDateString()}</td>
+                                  <td className="p-3 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRevokePat(pat.id)}
+                                      className="px-2.5 py-1 text-[10px] rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-all font-bold cursor-pointer"
+                                    >
+                                      Revoke
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
             </div>
 
             {/* RIGHT COLUMN ("Preview") - Visual Outputs */}
@@ -1788,6 +2014,57 @@ export default function Dashboard() {
                           )}
                         </div>
                       )}
+                    </div>
+                  )}
+
+                  {activeTab === "integrations" && (
+                    <div className="space-y-4 text-left">
+                      <div className="whatsapp-bubble-white p-4 border border-[#10b981]/20 font-bold space-y-3">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[9px] text-[#10b981] uppercase block tracking-widest font-extrabold">Flint MCP Service</span>
+                          <span className="flex items-center gap-1.5 shrink-0 select-none">
+                            <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+                            <span className="text-[9px] text-emerald-600 font-bold uppercase">Online</span>
+                          </span>
+                        </div>
+                        
+                        <div className="h-px bg-slate-100"></div>
+                        
+                        <div className="space-y-2 text-[10px] text-slate-600 font-semibold">
+                          <div className="flex justify-between">
+                            <span>Protocol version:</span>
+                            <span className="text-slate-800">MCP 1.0</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Stateless mode:</span>
+                            <span className="text-slate-800">Enabled</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Exposed tools:</span>
+                            <span className="text-slate-800">4 Registered</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Mock Claude client query bubble */}
+                      <div className="flex justify-start">
+                        <div className="max-w-[85%] p-4 whatsapp-bubble-white border border-[#10b981]/10 rounded-bl-none">
+                          <span className="text-[8px] text-slate-400 block font-bold uppercase tracking-wider mb-1">Claude Desktop</span>
+                          <p className="text-[11px] leading-relaxed text-slate-750 font-semibold">
+                            "Connecting to Flint MCP server... tools listed successfully. Calling tool <code className="bg-slate-100 px-1 py-0.5 rounded text-[#059669]">flint_search_notes</code>..."
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Mock tool execution bubble */}
+                      <div className="flex justify-end">
+                        <div className="max-w-[85%] p-4 whatsapp-bubble-green rounded-br-none">
+                          <span className="text-[8px] text-[#0c4a3e]/60 block font-bold uppercase tracking-wider mb-1">Flint MCP Tool Result</span>
+                          <p className="text-[11px] leading-relaxed text-slate-800 font-mono">
+                            flint_search_notes(query="Gemini context limits") {"->"} Returned 3 relevant matches from "Flint whitepaper.pdf".
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   )}
 
