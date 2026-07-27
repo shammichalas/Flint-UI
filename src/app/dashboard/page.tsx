@@ -1592,17 +1592,26 @@ export default function Dashboard() {
                           <table className="w-full text-xs font-semibold text-slate-700 text-left border-collapse">
                             <thead>
                               <tr className="bg-slate-50 border-b border-slate-150">
-                                <th className="p-3 font-bold text-slate-500 uppercase text-[10px]">Name</th>
-                                <th className="p-3 font-bold text-slate-500 uppercase text-[10px]">Created</th>
+                                <th className="p-3 font-bold text-slate-500 uppercase text-[10px]">Token Details</th>
+                                <th className="p-3 font-bold text-slate-500 uppercase text-[10px]">Usage (Last Active)</th>
                                 <th className="p-3 font-bold text-slate-500 uppercase text-[10px] text-right">Action</th>
                               </tr>
                             </thead>
                             <tbody>
                               {pats.map((pat) => (
                                 <tr key={pat.id} className="border-b border-slate-100 hover:bg-slate-50">
-                                  <td className="p-3 font-bold text-slate-800">{pat.name}</td>
-                                  <td className="p-3 text-slate-400 font-mono text-[10px]">{new Date(pat.created_at).toLocaleDateString()}</td>
-                                  <td className="p-3 text-right">
+                                  <td className="p-3">
+                                    <div className="font-bold text-slate-800">{pat.name}</div>
+                                    <div className="text-[9px] text-slate-400 font-semibold mt-0.5">
+                                      Created: {new Date(pat.created_at).toLocaleDateString()} &middot; Expires: {pat.expires_at ? new Date(pat.expires_at).toLocaleDateString() : "Never"}
+                                    </div>
+                                  </td>
+                                  <td className="p-3 align-middle">
+                                    <span className="text-[10px] text-slate-500 font-mono">
+                                      {pat.last_used_at ? new Date(pat.last_used_at).toLocaleString() : "Never used"}
+                                    </span>
+                                  </td>
+                                  <td className="p-3 text-right align-middle">
                                     <button
                                       type="button"
                                       onClick={() => handleRevokePat(pat.id)}
